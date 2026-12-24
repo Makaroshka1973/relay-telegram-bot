@@ -24,6 +24,12 @@ def init_db():
     );
     ''')
 
+    c.execute('''
+    CREATE TABLE IF NOT EXISTS blocked (
+        chat_id INTEGER PRIMARY KEY
+    );
+    ''')
+
     conn.commit()
     conn.close()
 
@@ -36,6 +42,18 @@ def add_chat(chat_id: int, topic_id: int):
     c.execute('''
     INSERT INTO chats (chat_id, topic_id) VALUES (?, ?)
     ''', (chat_id, topic_id))
+
+    conn.commit()
+    conn.close()
+
+def remove_chat(chat_id: int):
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+
+    # remove chat from db
+    c.execute('''
+    DELETE FROM chats WHERE chat_id = ?
+    ''', (chat_id,))
 
     conn.commit()
     conn.close()
@@ -81,6 +99,44 @@ def get_all_chats() -> list:
     conn.close()
 
     return chat_ids
+
+def block_chat(chat_id: int):
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+
+    # add chat to blocked table
+    c.execute('''
+    INSERT INTO blocked (chat_id) VALUES (?)
+    ''', (chat_id,))
+
+    conn.commit()
+    conn.close()
+
+def unblock_chat(chat_id: int):
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+
+    # remove chat from blocked table
+    c.execute('''
+    DELETE FROM blocked WHERE chat_id = ?
+    ''', (chat_id,))
+
+    conn.commit()
+    conn.close()
+
+def is_blocked_chat(chat_id: int) -> bool:
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+
+    # check if chat is in blocked table
+    c.execute('''
+    SELECT EXISTS(SELECT 1 FROM blocked WHERE chat_id = ?)
+    ''', (chat_id,))
+
+    exists = c.fetchone()[0] == 1
+    conn.close()
+
+    return exists
     
 
 # messages methods

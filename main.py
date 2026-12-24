@@ -25,19 +25,20 @@ app = Client(BOT_NAME, bot_token=BOT_TOKEN, api_id=API_ID, api_hash=API_HASH, wo
 logger.info("Started!")
 
 
-@app.on_message(filters.command("start") & filters.user(OWNER_ID))
+@app.on_message(filters.command("start") & filters.chat(OWNER_ID) & filters.incoming)
 async def start_message(client, message):
     logger.debug("Got /start")
     await message.reply("Hi!\nAdd a chat with /add <chat_id>")
 
     
-@app.on_message(filters.command("add") & filters.user(OWNER_ID))
+@app.on_message(filters.command("add") & filters.chat(OWNER_ID) & filters.incoming)
 async def add_chat(client, message):
-    logger.debug("got /add")
+    logger.debug("Got /add")
     try:
         chat_id = int(message.text.split()[1])
     except Exception as e:
         await message.reply(f"Failed to get chat id from command:\n{e}")
+        return -1
         
     chat = await app.get_chat(chat_id)
 
@@ -48,7 +49,60 @@ async def add_chat(client, message):
     logger.info(f"Added chat \"{chat.title}\" ({chat_id})")
     await message.reply("Added chat")
 
-@app.on_message(filters.chat(OWNER_ID))
+@app.on_message(filters.command("remove") & filters.chat(OWNER_ID) & filters.incoming)
+async def remove_chat(client, message):
+    logger.debug("Got /remove")
+    if message.message_thread_id:
+        topic_id = message.message_thread_id
+        chat_id = db.get_chat_by_topic(topic_id)
+
+    else:
+        try:
+            chat_id = int(message.text.split()[1])
+        except Exception as e:
+            await message.reply(f"Failed to get chat id from command:\n{e}")
+            return -1
+        topic_id = db.get_topic_by_chat(chat_id)
+
+    db.remove_chat(chat_id)
+    await app.delete_forum_topic(OWNER_ID, topic_id)
+    logger.info(f"Removed chat {chat_id}")
+
+
+@app.on_message(filters.command("block") & filters.chat(OWNER_ID) & filters.incoming)
+async def block_chat(client, message):
+    logger.debug("Got /block")
+    if message.message_thread_id:
+        chat_id = db.get_chat_by_topic(message.message_thread_id)
+    else:
+        try:
+            chat_id = int(message.text.split()[1])
+        except Exception as e:
+            await message.reply(f"Failed to get chat id from command:\n{e}")
+            return -1
+
+    db.block_chat(chat_id)
+    await message.reply(f"Blocked chat {chat_id}")
+    logger.info(f"Blocked chat {chat_id}")
+
+@app.on_message(filters.command("unblock") & filters.chat(OWNER_ID) & filters.incoming)
+async def unblock_chat(client, message):
+    logger.debug("Got /unblock")
+    if message.message_thread_id:
+        chat_id = db.get_chat_by_topic(message.message_thread_id)
+    else:
+        try:
+            chat_id = int(message.text.split()[1])
+        except Exception as e:
+            await message.reply(f"Failed to get chat id from command:\n{e}")
+            return -1
+
+    db.unblock_chat(chat_id)
+    await message.reply(f"Unblocked chat {chat_id}")
+    logger.info(f"Unblocked chat {chat_id}")
+
+
+@app.on_message(filters.chat(OWNER_ID) & filters.incoming)
 async def relay_from_owner(client, message):
     if message.message_thread_id:
         logger.debug("Got message from owner to forward")
@@ -71,6 +125,10 @@ async def relay_from_owner(client, message):
 
 @app.on_message(~filters.chat(OWNER_ID) & filters.incoming)
 async def relay_chat_to_owner(client, message):
+
+    if db.is_blocked_chat(message.chat.id):
+        return
+    
     logger.debug("Got message from chat to forward")
 
     chat_id = message.chat.id
